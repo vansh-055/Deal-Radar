@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buried Gems: Steam deals nobody is spotlighting</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page:           #f5f5f4;
+    --surface-1:      #ffffff;
+    --surface-2:      #f0f0ef;
+    --border:         #e2e2e0;
+    --grid:           #ececea;
+    --axis:           #c9c9c6;
+    --text-primary:   #191919;
+    --text-secondary: #666666;
+    --accent:         #257de0;
+    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+    --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page:           #111111;
+      --surface-1:      #191919;
+      --surface-2:      #222222;
+      --border:         #2e2e2e;
+      --grid:           #262626;
+      --axis:           #444444;
+      --text-primary:   #efefef;
+      --text-secondary: #9c9c9c;
+      --accent:         #338ced;
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+      --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--text-primary);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header { padding: 20px 24px 8px; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--text-secondary); }
+
+  .filters {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: end;
+    padding: 12px 24px 16px; border-bottom: 1px solid var(--border);
+  }
+  .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+  .filters select, .filters input {
+    font: inherit; color: var(--text-primary); background: var(--surface-1);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; min-width: 120px;
+  }
+  .filters input[type=search] { min-width: 200px; }
+  .count { margin-left: auto; color: var(--text-secondary); font-size: 12px; align-self: center; }
+
+  main { display: grid; grid-template-columns: minmax(360px, 460px) 1fr; gap: 16px; padding: 16px 24px 32px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; }
+  #list { max-height: calc(100vh - 190px); overflow-y: auto; }
+  @media (max-width: 900px) { #list { max-height: 50vh; } }
+
+  .gem {
+    display: grid; grid-template-columns: 24px 92px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+    width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border);
+    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  }
+  .gem:hover { background: var(--surface-2); }
+  .gem[aria-selected=true] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+  .gem:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .rank { color: var(--text-secondary); font-variant-numeric: tabular-nums; text-align: right; }
+  .thumb { width: 92px; height: 34px; border-radius: 4px; object-fit: cover; background: var(--surface-2); }
+  .gem-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gem-meta { font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gem-right { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .gem > div { min-width: 0; }
+  .price { font-weight: 600; }
+  .was { font-size: 12px; color: var(--text-secondary); }
+  .score { font-size: 12px; color: var(--text-secondary); }
+  .tag {
+    display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px;
+    border: 1px solid var(--border); color: var(--text-secondary); margin-left: 4px; vertical-align: 1px;
+  }
+
+  #detail { padding: 20px; min-height: 420px; }
+  #detail h2 { margin: 0; font-size: 18px; }
+  .sub { color: var(--text-secondary); margin-top: 2px; }
+  .stats { display: flex; flex-wrap: wrap; gap: 24px; margin: 16px 0; }
+  .stat-value { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat-label { font-size: 12px; color: var(--text-secondary); }
+
+  .offers { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .offer { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-variant-numeric: tabular-nums; }
+  .offer .key { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 6px; border-radius: 1px; }
+  .offer b { margin-left: 4px; }
+  .offer.best { border-color: var(--text-secondary); }
+
+  .chart-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .chart-head h3 { margin: 0 12px 0 0; font-size: 14px; }
+  .toggle {
+    display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px;
+    color: var(--text-primary); background: var(--surface-1);
+    border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; cursor: pointer;
+  }
+  .toggle .key { width: 14px; height: 2px; border-radius: 1px; }
+  .toggle[aria-pressed=false] { color: var(--text-secondary); text-decoration: line-through; }
+  .toggle[aria-pressed=false] .key { opacity: 0.25; }
+  .toggle:disabled { opacity: 0.45; cursor: default; text-decoration: none; }
+  .toggle:focus-visible, .view-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .view-btn {
+    margin-left: auto; font: inherit; font-size: 12px; color: var(--text-secondary);
+    background: none; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  }
+
+  .chart-wrap { position: relative; }
+  .chart-wrap svg { display: block; width: 100%; overflow: visible; }
+  .chart-wrap .hit:focus { outline: none; }
+  .chart-wrap .hit:focus-visible + .focus-ring { display: block; }
+  .tooltip {
+    position: absolute; pointer-events: none; display: none; min-width: 150px;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.12); padding: 8px 10px; font-size: 12px;
+  }
+  .tooltip .when { color: var(--text-secondary); margin-bottom: 4px; }
+  .tooltip .row { display: flex; align-items: center; gap: 8px; }
+  .tooltip .row .key { width: 12px; height: 2px; border-radius: 1px; flex: none; }
+  .tooltip .row b { font-variant-numeric: tabular-nums; min-width: 48px; }
+  .tooltip .row span { color: var(--text-secondary); }
+  .caveat { font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  table.data th, table.data td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; }
+  table.data th:first-child, table.data td:first-child,
+  table.data th:nth-child(2), table.data td:nth-child(2) { text-align: left; }
+  table.data th { font-weight: 600; color: var(--text-secondary); font-size: 12px; }
+
+  .empty { color: var(--text-secondary); padding: 24px; text-align: center; }
+  .loading { opacity: 0.55; transition: opacity 0.15s; }
+  svg text { fill: var(--text-secondary); font-size: 11px; font-family: inherit; }
+  svg .end-label { fill: var(--text-primary); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Buried Gems</h1>
+  <p>Popular, well-reviewed games on deep discount that Steam isn't spotlighting, with prices compared across stores.</p>
+</header>
+
+<div class="filters" role="search">
+  <label>Genre
+    <select id="f-genre"><option value="">All genres</option></select>
+  </label>
+  <label>Min discount
+    <select id="f-discount">
+      <option value="50">50%+</option><option value="60">60%+</option>
+      <option value="75" selected>75%+</option><option value="80">80%+</option><option value="90">90%+</option>
+    </select>
+  </label>
+  <label>Min positive reviews
+    <select id="f-positive">
+      <option value="0">Any</option><option value="70" selected>70%+</option>
+      <option value="80">80%+</option><option value="90">90%+</option>
+    </select>
+  </label>
+  <label>Min review count
+    <select id="f-reviews">
+      <option value="0">Any</option><option value="500" selected>500+</option>
+      <option value="5000">5,000+</option><option value="50000">50,000+</option>
+    </select>
+  </label>
+  <label>Search
+    <input id="f-search" type="search" placeholder="Filter by title…">
+  </label>
+  <span class="count" id="count"></span>
+</div>
+
+<main>
+  <section class="card" id="list" role="listbox" aria-label="Buried gems leaderboard"></section>
+  <section class="card" id="detail"><div class="empty">Select a game to see its price history.</div></section>
+</main>
+
+<script>
+"use strict";
+const SLOTS = 8;
+const state = {
+  stores: [],            // [{store_id, store_name}]
+  slotOf: new Map(),     // store_id -> series slot (fixed per store, never by rank)
+  hidden: new Set(),     // store_ids toggled off (persists across games)
+  gems: [],
+  selected: null,
+  history: null,
+  view: "chart",
+};
+
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const num = new Intl.NumberFormat("en-US");
+const fmtDate = (d, withTime) => new Intl.DateTimeFormat("en-US",
+  withTime ? { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }
+           : { month: "short", day: "numeric", year: "numeric" }).format(d);
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) node.append(c);
+  return node;
+}
+function svg(tag, attrs = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+const shortName = (name) => name.replace(" (Microsoft Store)", "").replace(" Games Store", "");
+const seriesColor = (storeId) => `var(--series-${state.slotOf.get(storeId) || SLOTS})`;
+const keyEl = (storeId, cls = "key") => { const k = el("span", { class: cls }); k.style.background = seriesColor(storeId); return k; };
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText} for ${url}`);
+  return r.json();
+}
+
+// ------------------------------------------------------------------ leaderboard
+async function loadGems() {
+  const list = document.getElementById("list");
+  list.classList.add("loading");
+  const p = new URLSearchParams({
+    min_discount: document.getElementById("f-discount").value,
+    min_positive: document.getElementById("f-positive").value,
+    min_reviews:  document.getElementById("f-reviews").value,
+    limit: 200,
+  });
+  const genre = document.getElementById("f-genre").value;
+  if (genre) p.set("genre", genre);
+  try {
+    state.gems = await getJSON(`/gems?${p}`);
+    renderList();
+  } catch (e) {
+    list.replaceChildren(el("div", { class: "empty", text: `Could not load gems: ${e.message}` }));
+  } finally {
+    list.classList.remove("loading");
+  }
+}
+
+function renderList() {
+  const list = document.getElementById("list");
+  const q = document.getElementById("f-search").value.trim().toLowerCase();
+  const rows = state.gems.filter(g => !q || g.title.toLowerCase().includes(q));
+  document.getElementById("count").textContent = `${rows.length} game${rows.length === 1 ? "" : "s"}`;
+  if (!rows.length) {
+    list.replaceChildren(el("div", { class: "empty", text: "No games match these filters." }));
+    return;
+  }
+  list.replaceChildren(...rows.map((g, i) => {
+    const img = el("img", {
+      class: "thumb", alt: "", loading: "lazy",
+      src: `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${g.steam_app_id}/capsule_184x69.jpg`,
+    });
+    img.addEventListener("error", () => { img.style.visibility = "hidden"; });
+    const title = el("div", { class: "gem-title", text: g.title });
+    if (g.is_featured) title.append(el("span", { class: "tag", text: "Featured", title: "Promoted by Steam recently, so ranked lower" }));
+    const reviews = `${g.positive_pct ?? "–"}% of ${num.format(g.total_reviews)} reviews`;
+    const meta = el("div", { class: "gem-meta", text: [reviews, g.genres || g.genre].filter(Boolean).join(" · ") });
+    const steamDiffers = g.steam_price != null && Number(g.steam_price) > Number(g.sale_price);
+    const right = el("div", { class: "gem-right" },
+      el("div", { class: "price", text: `${usd.format(g.sale_price)} · −${Math.round(g.discount_pct)}%` }),
+      el("div", { class: "was", text: steamDiffers ? `${shortName(g.best_store)} · Steam ${usd.format(g.steam_price)}` : shortName(g.best_store) }),
+      el("div", { class: "score", text: `score ${Number(g.buried_gem_score).toFixed(1)}` }));
+    const btn = el("button", {
+      class: "gem", role: "option", "aria-selected": String(g.steam_app_id === state.selected),
+      onclick: () => selectGame(g.steam_app_id),
+    }, el("span", { class: "rank", text: g.genre_rank ?? i + 1 }), img, el("div", {}, title, meta), right);
+    btn.dataset.id = g.steam_app_id;
+    return btn;
+  }));
+  if (state.selected == null) {
+    const fromHash = Number(new URLSearchParams(location.hash.slice(1)).get("app"));
+    selectGame(fromHash || rows[0].steam_app_id);
+  }
+}
+
+// ------------------------------------------------------------------ detail
+async function selectGame(id) {
+  state.selected = id;
+  history.replaceState(null, "", `#app=${id}`);
+  for (const b of document.querySelectorAll(".gem")) b.setAttribute("aria-selected", String(Number(b.dataset.id) === id));
+  const detail = document.getElementById("detail");
+  detail.classList.add("loading");
+  try {
+    const h = await getJSON(`/gems/${id}/history`);
+    if (state.selected !== id) return; // a newer click won
+    state.history = h;
+    renderDetail();
+  } catch (e) {
+    detail.replaceChildren(el("div", { class: "empty", text: `Could not load history: ${e.message}` }));
+  } finally {
+    detail.classList.remove("loading");
+  }
+}
+
+function latestByStore(prices) {
+  const latest = new Map();
+  for (const p of prices) {
+    const cur = latest.get(p.store_id);
+    if (!cur || p.captured_at > cur.captured_at) latest.set(p.store_id, p);
+  }
+  return latest;
+}
+
+function renderDetail() {
+  const { game, prices, reviews } = state.history;
+  const gem = state.gems.find(g => g.steam_app_id === game.steam_app_id) || {};
+  const detail = document.getElementById("detail");
+  const latest = latestByStore(prices);
+  const best = [...latest.values()].sort((a, b) => a.sale_price - b.sale_price)[0];
+  const r = reviews[0];
+
+  const sub = [game.developer, game.release_date && new Date(game.release_date).getFullYear(), game.genres]
+    .filter(Boolean).join(" · ");
+  const stat = (value, label) => el("div", {}, el("div", { class: "stat-value", text: value }), el("div", { class: "stat-label", text: label }));
+  const stats = el("div", { class: "stats" },
+    stat(best ? usd.format(best.sale_price) : "–", best ? `best price · ${best.store_name}` : "best price"),
+    stat(game.all_time_low != null ? usd.format(game.all_time_low) : "–",
+         game.all_time_low_at ? `all-time low · ${fmtDate(new Date(game.all_time_low_at))}` : "all-time low"),
+    stat(r ? `${r.positive_pct}%` : "–", r ? `positive of ${num.format(r.total_reviews)}` : "reviews"),
+    stat(gem.buried_gem_score != null ? Number(gem.buried_gem_score).toFixed(1) : "–",
+         gem.is_featured ? "buried-gem score (featured ×0.6)" : "buried-gem score"));
+
+  const offers = el("div", { class: "offers", "aria-label": "Current price per store" },
+    ...state.stores.filter(s => latest.has(s.store_id)).map(s => {
+      const p = latest.get(s.store_id);
+      const isBest = best && p.store_id === best.store_id;
+      return el("div", { class: `offer${isBest ? " best" : ""}` },
+        keyEl(s.store_id), document.createTextNode(shortName(s.store_name)),
+        el("b", { text: usd.format(p.sale_price) }),
+        document.createTextNode(Number(p.discount_pct) > 0 ? ` −${Math.round(p.discount_pct)}%` : ""),
+        isBest ? el("span", { class: "tag", text: "Best" }) : null);
+    }));
+
+  const toggles = state.stores.map(s => {
+    const has = prices.some(p => p.store_id === s.store_id);
+    const btn = el("button", {
+      class: "toggle", "aria-pressed": String(has && !state.hidden.has(s.store_id)),
+      title: has ? `Show or hide ${s.store_name}` : `No ${s.store_name} prices recorded for this game`,
+      onclick: () => {
+        state.hidden.has(s.store_id) ? state.hidden.delete(s.store_id) : state.hidden.add(s.store_id);
+        renderDetail();
+      },
+    }, keyEl(s.store_id), document.createTextNode(has ? shortName(s.store_name) : `${shortName(s.store_name)} (no data)`));
+    if (!has) btn.disabled = true;
+    return btn;
+  });
+  const viewBtn = el("button", {
+    class: "view-btn", "aria-pressed": String(state.view === "table"),
+    text: state.view === "chart" ? "Show table" : "Show chart",
+    onclick: () => { state.view = state.view === "chart" ? "table" : "chart"; renderDetail(); },
+  });
+
+  const body = el("div", { class: "chart-wrap" });
+  detail.replaceChildren(
+    el("h2", { text: game.title }), el("div", { class: "sub", text: sub }),
+    stats, offers,
+    el("div", { class: "chart-head" }, el("h3", { text: "Price over time, by store" }), ...toggles, viewBtn),
+    body);
+
+  const visible = prices.filter(p => !state.hidden.has(p.store_id));
+  if (state.view === "table") renderTable(body, visible);
+  else renderChart(body, visible, game);
+
+  const times = [...new Set(prices.map(p => p.captured_at))].sort();
+  if (times.length) {
+    detail.append(el("div", { class: "caveat", text:
+      `${times.length} snapshot${times.length === 1 ? "" : "s"} from ${fmtDate(new Date(times[0]), true)} to ` +
+      `${fmtDate(new Date(times.at(-1)), true)}. The line extends each time ingest runs. ` +
+      `The dashed line is CheapShark's all-time low across all stores.` }));
+  }
+}
+
+function renderTable(container, rows) {
+  if (!rows.length) { container.append(el("div", { class: "empty", text: "No stores selected." })); return; }
+  const table = el("table", { class: "data" },
+    el("thead", {}, el("tr", {}, ...["Captured", "Store", "Price", "Normal", "Off", "Running low"].map(h => el("th", { text: h })))),
+    el("tbody", {}, ...rows.map(p => el("tr", {},
+      el("td", { text: fmtDate(new Date(p.captured_at), true) }),
+      el("td", {}, keyEl(p.store_id, "key"), document.createTextNode(" " + p.store_name)),
+      el("td", { text: usd.format(p.sale_price) }),
+      el("td", { text: usd.format(p.normal_price) }),
+      el("td", { text: `${Math.round(p.discount_pct)}%` }),
+      el("td", { text: usd.format(p.running_low) })))));
+  for (const k of table.querySelectorAll(".key")) Object.assign(k.style, { display: "inline-block", width: "12px", height: "2px", verticalAlign: "middle" });
+  container.append(table);
+}
+
+// ------------------------------------------------------------------ chart (plain SVG)
+function niceStep(range, ticks) {
+  const raw = range / ticks, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+}
+
+function renderChart(container, rows, game) {
+  if (!rows.length) { container.append(el("div", { class: "empty", text: "No stores selected. Toggle a store above." })); return; }
+  const W = Math.max(container.clientWidth || 600, 320), H = 300;
+  const M = { top: 12, right: 128, bottom: 28, left: 52 };
+  const pw = W - M.left - M.right, ph = H - M.top - M.bottom;
+
+  // Series grouped by store, in fixed store order.
+  const series = state.stores
+    .map(s => ({ store: s, pts: rows.filter(p => p.store_id === s.store_id)
+      .map(p => ({ t: Date.parse(p.captured_at), v: Number(p.sale_price), p }))
+      .sort((a, b) => a.t - b.t) }))
+    .filter(s => s.pts.length);
+  const times = [...new Set(rows.map(p => Date.parse(p.captured_at)))].sort((a, b) => a - b);
+
+  let t0 = times[0], t1 = times.at(-1);
+  const span = Math.max(t1 - t0, 3600e3);
+  const pad = span * 0.06;
+  if (t1 - t0 < 3600e3) { const mid = (t0 + t1) / 2; t0 = mid - span / 2; t1 = mid + span / 2; }
+  t0 -= pad; t1 += pad;
+
+  const low = game.all_time_low != null ? Number(game.all_time_low) : null;
+  const vMax = Math.max(...rows.map(p => Number(p.sale_price)), low ?? 0, 1);
+  const step = niceStep(vMax * 1.1, 4);
+  const yMax = Math.ceil((vMax * 1.1) / step) * step;
+  const x = t => M.left + ((t - t0) / (t1 - t0)) * pw;
+  const y = v => M.top + ph - (v / yMax) * ph;
+
+  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img",
+    "aria-label": `Price over time by store for ${game.title}` });
+
+  // Grid + y axis labels (recessive).
+  for (let v = 0; v <= yMax + 1e-9; v += step) {
+    root.append(svg("line", { x1: M.left, x2: M.left + pw, y1: y(v), y2: y(v),
+      stroke: v === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }));
+    const label = svg("text", { x: M.left - 8, y: y(v) + 4, "text-anchor": "end" });
+    label.textContent = usd.format(v).replace(".00", "");
+    root.append(label);
+  }
+  // X ticks: up to 5 evenly spaced labels.
+  const withTime = (t1 - t0) < 3 * 86400e3;
+  const maxTicks = Math.max(2, Math.floor(pw / 140));
+  const tickTimes = times.length <= maxTicks ? times
+    : Array.from({ length: maxTicks }, (_, i) => times[0] + (i / (maxTicks - 1)) * (times.at(-1) - times[0]));
+  let lastRight = -Infinity;
+  for (const t of tickTimes) {
+    const text = fmtDate(new Date(t), withTime), approxW = text.length * 6.2;
+    const cx = Math.min(Math.max(x(t), M.left + approxW / 2), M.left + pw - approxW / 2);
+    if (cx - approxW / 2 < lastRight + 12) continue;  // skip a label that would collide
+    lastRight = cx + approxW / 2;
+    root.append(svg("line", { x1: x(t), x2: x(t), y1: M.top + ph, y2: M.top + ph + 4, stroke: "var(--axis)" }));
+    const label = svg("text", { x: cx, y: H - 8, "text-anchor": "middle" });
+    label.textContent = text;
+    root.append(label);
+  }
+
+  // All-time low reference line.
+  if (low != null) {
+    root.append(svg("line", { x1: M.left, x2: M.left + pw, y1: y(low), y2: y(low),
+      stroke: "var(--text-secondary)", "stroke-width": 1, "stroke-dasharray": "4 4" }));
+    const t = svg("text", { x: M.left + 4, y: Math.min(y(low) + 14, M.top + ph - 4) });
+    t.textContent = `All-time low ${usd.format(low)}`;
+    root.append(t);
+  }
+
+  // Step lines (price holds until the next snapshot) + markers with a surface ring.
+  for (const s of series) {
+    const color = seriesColor(s.store.store_id);
+    if (s.pts.length > 1) {
+      let d = `M${x(s.pts[0].t)},${y(s.pts[0].v)}`;
+      for (const pt of s.pts.slice(1)) d += `H${x(pt.t)}V${y(pt.v)}`;
+      const path = svg("path", { d, fill: "none", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+      path.style.stroke = color;
+      root.append(path);
+    }
+    for (const pt of s.pts) {
+      const c = svg("circle", { cx: x(pt.t), cy: y(pt.v), r: 4, "stroke-width": 2 });
+      c.style.fill = color; c.style.stroke = "var(--surface-1)";
+      root.append(c);
+    }
+  }
+
+  // Direct end labels (identity never by color alone), nudged apart to avoid collisions.
+  const ends = series.map(s => ({ s, last: s.pts.at(-1), y: y(s.pts.at(-1).v) })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 16);
+  const overflow = ends.length ? ends.at(-1).y - (M.top + ph) : 0;
+  if (overflow > 0) for (const e of ends) e.y -= overflow;
+  for (const e of ends) {
+    const lx = M.left + pw + 10;
+    const key = svg("line", { x1: lx, x2: lx + 10, y1: e.y, y2: e.y, "stroke-width": 2, "stroke-linecap": "round" });
+    key.style.stroke = seriesColor(e.s.store.store_id);
+    const label = svg("text", { x: lx + 14, y: e.y + 4, class: "end-label" });
+    label.textContent = `${shortName(e.s.store.store_name)} ${usd.format(e.last.v)}`;
+    root.append(key, label);
+  }
+
+  // Crosshair + tooltip: snaps to the nearest snapshot time, lists every visible store.
+  const hair = svg("line", { y1: M.top, y2: M.top + ph, stroke: "var(--text-secondary)", "stroke-width": 1, visibility: "hidden" });
+  const hit = svg("rect", { x: M.left, y: M.top, width: pw, height: ph, fill: "transparent", tabindex: 0, class: "hit",
+    "aria-label": "Price history. Use left and right arrow keys to step through snapshots." });
+  root.append(hair, hit);
+  container.append(root);
+
+  const tip = el("div", { class: "tooltip", role: "status" });
+  container.append(tip);
+  let idx = -1;
+  const valueAt = (s, t) => { let v = null; for (const pt of s.pts) if (pt.t <= t) v = pt; return v; };
+  function show(i) {
+    idx = Math.max(0, Math.min(times.length - 1, i));
+    const t = times[idx], px = x(t);
+    hair.setAttribute("x1", px); hair.setAttribute("x2", px); hair.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("div", { class: "when", text: fmtDate(new Date(t), true) }),
+      ...series.map(s => {
+        const pt = valueAt(s, t);
+        return el("div", { class: "row" }, keyEl(s.store.store_id),
+          el("b", { text: pt ? usd.format(pt.v) : "–" }),
+          el("span", { text: s.store.store_name + (pt && pt.p.discount_pct > 0 ? ` −${Math.round(pt.p.discount_pct)}%` : "") }));
+      }));
+    tip.style.display = "block";
+    const scale = container.clientWidth / W;
+    const left = px * scale + 12;
+    tip.style.left = `${left + tip.offsetWidth > container.clientWidth ? px * scale - tip.offsetWidth - 12 : left}px`;
+    tip.style.top = `${M.top * scale}px`;
+  }
+  function hide() { hair.setAttribute("visibility", "hidden"); tip.style.display = "none"; }
+  hit.addEventListener("pointermove", ev => {
+    const box = root.getBoundingClientRect();
+    const t = t0 + (((ev.clientX - box.left) * (W / box.width) - M.left) / pw) * (t1 - t0);
+    let best = 0;
+    times.forEach((tt, i) => { if (Math.abs(tt - t) < Math.abs(times[best] - t)) best = i; });
+    show(best);
+  });
+  hit.addEventListener("pointerleave", hide);
+  hit.addEventListener("focus", () => show(times.length - 1));
+  hit.addEventListener("blur", hide);
+  hit.addEventListener("keydown", ev => {
+    if (ev.key === "ArrowLeft") { show(idx - 1); ev.preventDefault(); }
+    if (ev.key === "ArrowRight") { show(idx + 1); ev.preventDefault(); }
+  });
+}
+
+// ------------------------------------------------------------------ boot
+async function boot() {
+  try {
+    const [stores, genres] = await Promise.all([getJSON("/stores"), getJSON("/genres")]);
+    state.stores = stores;
+    stores.forEach((s, i) => state.slotOf.set(s.store_id, Math.min(i + 1, SLOTS)));
+    const sel = document.getElementById("f-genre");
+    for (const g of genres) sel.append(el("option", { value: g.name, text: `${g.name} (${g.games})` }));
+  } catch (e) {
+    document.getElementById("list").replaceChildren(el("div", { class: "empty", text: `API unreachable: ${e.message}` }));
+    return;
+  }
+  for (const id of ["f-genre", "f-discount", "f-positive", "f-reviews"])
+    document.getElementById(id).addEventListener("change", loadGems);
+  document.getElementById("f-search").addEventListener("input", renderList);
+  let t;
+  window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => state.history && renderDetail(), 150); });
+  loadGems();
+}
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "builds": [
+    {
+      "src": "api.py",
+      "use": "@vercel/python",
+      "config": { "includeFiles": ["queries.sql", "schema.sql", "static/**"] }
+    }
+  ],
+  "routes": [{ "src": "/(.*)", "dest": "api.py" }]
+}

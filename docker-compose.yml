@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: gems
+      POSTGRES_PASSWORD: gems
+      POSTGRES_DB: gems
+    ports:
+      - "5433:5432"
+    volumes:
+      - gems_data:/var/lib/postgresql/data
+volumes:
+  gems_data:
