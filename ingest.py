@@ -160,9 +160,9 @@ class DealGame:
 @dataclass
 class IngestConfig:
     store_ids: list[int] = field(default_factory=lambda: [1, 7, 25])
-    upper_price: float = 30
+    upper_price: float = 60
     page_size: int = 60
-    max_pages: int = 5
+    max_pages: int = 20
     enrich_limit: int | None = None     # max games to hit Steam for, per run
     metadata_stale_days: int = 7
     review_ttl_hours: int = 24

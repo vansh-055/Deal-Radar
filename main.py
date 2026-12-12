@@ -107,8 +107,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     i = sub.add_parser("ingest", help="fetch deals, prices, Steam metadata and reviews")
     i.add_argument("--stores", default="steam,gog,epic", help="comma list of names or CheapShark ids")
-    i.add_argument("--upper-price", type=float, default=30)
-    i.add_argument("--max-pages", type=int, default=5, help="CheapShark pages of 60 deals")
+    i.add_argument("--upper-price", type=float, default=60)
+    i.add_argument("--max-pages", type=int, default=20, help="CheapShark pages of 60 deals")
     i.add_argument("--limit", type=int, default=None, help="max games to enrich from Steam this run")
     i.add_argument("--review-ttl-hours", type=int, default=24)
     i.add_argument("--with-xbox", action="store_true", help="also match + price games on the Microsoft Store")
