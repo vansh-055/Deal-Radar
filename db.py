@@ -21,8 +21,27 @@ DEFAULT_DATABASE_URL = "postgresql://gems:gems@localhost:5433/gems"
 _NAME_MARKER = re.compile(r"^--\s*name:\s*(\w+)\s*$", re.MULTILINE)
 
 
+_URL_VARS = ("DATABASE_URL", "POSTGRES_URL", "DATABASE_URL_UNPOOLED", "POSTGRES_URL_NON_POOLING")
+
+
+def database_url_source() -> str | None:
+    """Name of the env var holding the connection string (hosting integrations may prefix it)."""
+    for name in _URL_VARS:
+        if os.environ.get(name):
+            return name
+    for name, value in os.environ.items():  # e.g. STORAGE_DATABASE_URL from a prefixed integration
+        if name.endswith(("_DATABASE_URL", "_POSTGRES_URL")) and value.startswith("postgres"):
+            return name
+    return None
+
+
 def database_url() -> str:
-    return os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
+    source = database_url_source()
+    if source:
+        return os.environ[source]
+    if os.environ.get("VERCEL"):
+        raise RuntimeError("No database URL env var is set on this deployment (expected DATABASE_URL)")
+    return DEFAULT_DATABASE_URL
 
 
 def connect() -> psycopg.Connection:

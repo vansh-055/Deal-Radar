@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 import db
 
@@ -23,10 +23,16 @@ def frontend() -> FileResponse:
 
 
 @app.get("/health")
-def health() -> dict:
-    with db.connect() as conn:
-        conn.execute("SELECT 1")
-    return {"status": "ok"}
+def health() -> JSONResponse:
+    """DB connectivity. Reports the env var *name* and error *type* only, never the URL or message."""
+    source = db.database_url_source()
+    try:
+        with db.connect() as conn:
+            conn.execute("SELECT 1")
+    except Exception as exc:  # noqa: BLE001 - diagnostic endpoint
+        return JSONResponse(status_code=503, content={
+            "status": "error", "database_url_var": source, "error": type(exc).__name__})
+    return JSONResponse({"status": "ok", "database_url_var": source})
 
 
 @app.get("/gems")
