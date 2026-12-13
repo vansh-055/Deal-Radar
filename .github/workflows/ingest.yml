@@ -1,0 +1,45 @@
+name: Refresh deals
+
+# Runs the ingest pipeline on a schedule and writes to the production database.
+# Requires the repository secret DATABASE_URL (Settings → Secrets and variables → Actions).
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours, off the top of the hour
+  workflow_dispatch:          # "Run workflow" button for a manual refresh
+
+concurrency:
+  group: ingest               # never run two ingests at once
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Check database secret
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add the DATABASE_URL repository secret (Settings → Secrets and variables → Actions)"
+            exit 1
+          fi
+
+      - name: Ensure schema and scoring view are current
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python main.py init-db
+
+      - name: Ingest deals
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python main.py ingest --with-xbox

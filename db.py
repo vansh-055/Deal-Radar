@@ -46,7 +46,8 @@ def database_url() -> str:
 
 def connect() -> psycopg.Connection:
     """Autocommit connection; group writes with explicit `conn.transaction()` blocks."""
-    return psycopg.connect(database_url(), autocommit=True, row_factory=dict_row)
+    # prepare_threshold=None: no server-side prepared statements, safe behind poolers (Neon/PgBouncer).
+    return psycopg.connect(database_url(), autocommit=True, row_factory=dict_row, prepare_threshold=None)
 
 
 @lru_cache(maxsize=1)

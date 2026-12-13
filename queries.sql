@@ -206,6 +206,28 @@ WHERE genre_rank <= 25
 ORDER BY genre, genre_rank, total_reviews DESC;
 
 
+-- name: gem_by_id
+-- One scored game (any filters ignored). Params: steam_app_id.
+SELECT s.*,
+       (SELECT string_agg(ge.name, ', ' ORDER BY ge.name)
+          FROM game_genres gg JOIN genres ge USING (genre_id)
+         WHERE gg.steam_app_id = s.steam_app_id) AS genres
+FROM buried_gem_scores s
+WHERE s.steam_app_id = %(steam_app_id)s;
+
+
+-- name: search_games
+-- Tracked games by title (or exact app id). Prefix matches first, then most-reviewed.
+-- Params: pattern (contains-match, LIKE-escaped), prefix (starts-with match), app_id (int or null), limit.
+SELECT g.steam_app_id, g.title, s.buried_gem_score, s.sale_price, s.discount_pct,
+       s.best_store, s.positive_pct, s.total_reviews
+FROM games g
+LEFT JOIN buried_gem_scores s USING (steam_app_id)
+WHERE g.title ILIKE %(pattern)s OR g.steam_app_id = %(app_id)s::int
+ORDER BY (g.title ILIKE %(prefix)s) DESC, s.total_reviews DESC NULLS LAST, g.title
+LIMIT %(limit)s;
+
+
 -- name: game_summary
 -- Params: steam_app_id.
 SELECT g.*,

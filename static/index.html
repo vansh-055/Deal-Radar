@@ -138,6 +138,25 @@
   table.data th { font-weight: 600; color: var(--text-secondary); font-size: 12px; }
 
   .empty { color: var(--text-secondary); padding: 24px; text-align: center; }
+  .section-head {
+    padding: 14px 12px 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary);
+    border-bottom: 1px solid var(--border); background: var(--surface-1); position: sticky; top: 0;
+  }
+  .result { grid-template-columns: 24px 92px minmax(0, 1fr); }
+  .note {
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 12px 0 0;
+    font-size: 13px; color: var(--text-secondary); background: var(--surface-2);
+  }
+  .note b { color: var(--text-primary); }
+  .detail-head { display: flex; gap: 12px; align-items: start; }
+  .detail-head > div:first-child { flex: 1; min-width: 0; }
+  .live-btn {
+    font: inherit; font-size: 12px; color: var(--text-primary); background: var(--surface-1);
+    border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; cursor: pointer; white-space: nowrap;
+  }
+  .live-btn:disabled { color: var(--text-secondary); cursor: default; }
+  .live-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .live-status { font-size: 12px; color: var(--text-secondary); margin-top: 4px; text-align: right; }
   .loading { opacity: 0.55; transition: opacity 0.15s; }
   svg text { fill: var(--text-secondary); font-size: 11px; font-family: inherit; }
   svg .end-label { fill: var(--text-primary); font-size: 12px; }
@@ -172,7 +191,7 @@
     </select>
   </label>
   <label>Search
-    <input id="f-search" type="search" placeholder="Filter by title…">
+    <input id="f-search" type="search" placeholder="Any game, app id or Steam link…">
   </label>
   <span class="count" id="count"></span>
 </div>
@@ -193,6 +212,9 @@ const state = {
   selected: null,
   history: null,
   view: "chart",
+  lookups: new Map(),    // steam_app_id -> scored row fetched live (games outside the leaderboard)
+  search: { q: "", results: [] },
+  liveStatus: null,      // {id, text} message under the "Check live prices" button
 };
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -227,6 +249,22 @@ async function getJSON(url) {
   return r.json();
 }
 
+async function postJSON(url) {
+  const r = await fetch(url, { method: "POST" });
+  if (!r.ok) {
+    let detail = r.statusText;
+    try { detail = (await r.json()).detail || detail; } catch (_) {}
+    throw new Error(detail);
+  }
+  return r.json();
+}
+const currentFilters = () => ({
+  genre: document.getElementById("f-genre").value,
+  minDiscount: Number(document.getElementById("f-discount").value),
+  minPositive: Number(document.getElementById("f-positive").value),
+  minReviews: Number(document.getElementById("f-reviews").value),
+});
+
 // ------------------------------------------------------------------ leaderboard
 async function loadGems() {
   const list = document.getElementById("list");
@@ -254,8 +292,11 @@ function renderList() {
   const q = document.getElementById("f-search").value.trim().toLowerCase();
   const rows = state.gems.filter(g => !q || g.title.toLowerCase().includes(q));
   document.getElementById("count").textContent = `${rows.length} game${rows.length === 1 ? "" : "s"}`;
+  const extra = renderSearchResults(q, new Set(rows.map(g => g.steam_app_id)));
   if (!rows.length) {
-    list.replaceChildren(el("div", { class: "empty", text: "No games match these filters." }));
+    list.replaceChildren(el("div", { class: "empty", text: q
+      ? "No leaderboard games match. Other matches are below."
+      : "No games match these filters." }), ...extra);
     return;
   }
   list.replaceChildren(...rows.map((g, i) => {
@@ -279,27 +320,83 @@ function renderList() {
     }, el("span", { class: "rank", text: g.genre_rank ?? i + 1 }), img, el("div", {}, title, meta), right);
     btn.dataset.id = g.steam_app_id;
     return btn;
-  }));
+  }), ...extra);
   if (state.selected == null) {
     const fromHash = Number(new URLSearchParams(location.hash.slice(1)).get("app"));
     selectGame(fromHash || rows[0].steam_app_id);
   }
 }
 
+// ------------------------------------------------------------------ live search
+let searchTimer, searchSeq = 0;
+function onSearchInput() {
+  renderList();
+  clearTimeout(searchTimer);
+  const q = document.getElementById("f-search").value.trim();
+  if (q.length < 2) { state.search = { q: "", results: [] }; renderList(); return; }
+  searchTimer = setTimeout(async () => {
+    const seq = ++searchSeq;
+    try {
+      const results = await getJSON(`/search?q=${encodeURIComponent(q)}`);
+      if (seq !== searchSeq) return; // a newer keystroke won
+      state.search = { q: q.toLowerCase(), results };
+      renderList();
+    } catch (_) { /* search is best-effort; the leaderboard filter still works */ }
+  }, 350);
+}
+
+function renderSearchResults(q, shown) {
+  if (!q || state.search.q !== q) return [];
+  const results = state.search.results.filter(r => !shown.has(r.steam_app_id));
+  if (!results.length) return [];
+  return [el("div", { class: "section-head", text: "Other games (not in this leaderboard)" }),
+    ...results.map(r => {
+      const img = el("img", { class: "thumb", alt: "", loading: "lazy",
+        src: `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${r.steam_app_id}/capsule_184x69.jpg` });
+      img.addEventListener("error", () => { img.style.visibility = "hidden"; });
+      const meta = r.tracked && r.buried_gem_score != null
+        ? `score ${Number(r.buried_gem_score).toFixed(1)} · ${usd.format(r.sale_price)} · ${Number(r.discount_pct) > 0 ? `−${Math.round(r.discount_pct)}%` : "full price"}`
+        : r.tracked ? "tracked · no current price" : "not tracked yet · click to fetch live";
+      const btn = el("button", { class: "gem result", role: "option",
+        "aria-selected": String(r.steam_app_id === state.selected),
+        onclick: () => selectGame(r.steam_app_id, { live: !r.tracked }) },
+        el("span", { class: "rank", text: "" }), img,
+        el("div", {}, el("div", { class: "gem-title", text: r.title || `Steam app ${r.steam_app_id}` }),
+          el("div", { class: "gem-meta", text: meta })));
+      btn.dataset.id = r.steam_app_id;
+      return btn;
+    })];
+}
+
 // ------------------------------------------------------------------ detail
-async function selectGame(id) {
+async function selectGame(id, { live = false, force = false } = {}) {
   state.selected = id;
   history.replaceState(null, "", `#app=${id}`);
   for (const b of document.querySelectorAll(".gem")) b.setAttribute("aria-selected", String(Number(b.dataset.id) === id));
   const detail = document.getElementById("detail");
+  const inLeaderboard = state.gems.some(g => g.steam_app_id === id);
+  const needsLive = live || force || (!inLeaderboard && !state.lookups.has(id));
+  if (needsLive && !(state.history && state.history.game.steam_app_id === id)) {
+    detail.replaceChildren(el("div", { class: "empty", text: "Fetching live prices from Steam, GOG and Epic…" }));
+  }
   detail.classList.add("loading");
   try {
+    if (needsLive) {
+      const res = await postJSON(`/gems/${id}/refresh${force ? "?force=true" : ""}`);
+      if (res.gem) {
+        state.lookups.set(id, res.gem);
+        const i = state.gems.findIndex(g => g.steam_app_id === id);
+        if (i >= 0) state.gems[i] = { ...state.gems[i], ...res.gem };
+      }
+      if (force) state.liveStatus = { id, text: res.refreshed ? "Updated just now" : "Already up to date (checked in the last 15 min)" };
+      if (inLeaderboard) renderList();
+    }
     const h = await getJSON(`/gems/${id}/history`);
     if (state.selected !== id) return; // a newer click won
     state.history = h;
     renderDetail();
   } catch (e) {
-    detail.replaceChildren(el("div", { class: "empty", text: `Could not load history: ${e.message}` }));
+    detail.replaceChildren(el("div", { class: "empty", text: `Could not load this game: ${e.message}` }));
   } finally {
     detail.classList.remove("loading");
   }
@@ -316,7 +413,8 @@ function latestByStore(prices) {
 
 function renderDetail() {
   const { game, prices, reviews } = state.history;
-  const gem = state.gems.find(g => g.steam_app_id === game.steam_app_id) || {};
+  const listed = state.gems.find(g => g.steam_app_id === game.steam_app_id);
+  const gem = listed || state.lookups.get(game.steam_app_id) || {};
   const detail = document.getElementById("detail");
   const latest = latestByStore(prices);
   const best = [...latest.values()].sort((a, b) => a.sale_price - b.sale_price)[0];
@@ -363,9 +461,23 @@ function renderDetail() {
     onclick: () => { state.view = state.view === "chart" ? "table" : "chart"; renderDetail(); },
   });
 
+  const liveBtn = el("button", {
+    class: "live-btn", title: "Fetch current prices and reviews from the stores",
+    text: "Check live prices",
+    onclick: () => {
+      liveBtn.disabled = true; liveBtn.textContent = "Checking…";
+      selectGame(game.steam_app_id, { force: true });
+    },
+  });
+  const status = state.liveStatus && state.liveStatus.id === game.steam_app_id ? state.liveStatus.text : null;
+  const head = el("div", { class: "detail-head" },
+    el("div", {}, el("h2", { text: game.title }), el("div", { class: "sub", text: sub })),
+    el("div", {}, liveBtn, status ? el("div", { class: "live-status", text: status }) : null));
+
   const body = el("div", { class: "chart-wrap" });
   detail.replaceChildren(
-    el("h2", { text: game.title }), el("div", { class: "sub", text: sub }),
+    head,
+    listed ? null : hiddenNote(gem),
     stats, offers,
     el("div", { class: "chart-head" }, el("h3", { text: "Price over time, by store" }), ...toggles, viewBtn),
     body);
@@ -381,6 +493,26 @@ function renderDetail() {
       `${fmtDate(new Date(times.at(-1)), true)}. The line extends each time ingest runs. ` +
       `The dashed line is CheapShark's all-time low across all stores.` }));
   }
+}
+
+// Why a game the user looked up isn't in the current leaderboard (same rules as the API filters).
+function hiddenNote(gem) {
+  if (gem.buried_gem_score == null) {
+    return el("div", { class: "note", text:
+      "Not scored: no current price at Steam, GOG or Epic, or the game is free to play." });
+  }
+  const f = currentFilters(), reasons = [];
+  if (Number(gem.discount_pct) < f.minDiscount)
+    reasons.push(Number(gem.discount_pct) > 0 ? `only ${Math.round(gem.discount_pct)}% off (filter: ${f.minDiscount}%+)` : "not on sale right now");
+  if (gem.positive_pct == null || Number(gem.positive_pct) < f.minPositive)
+    reasons.push(`${gem.positive_pct ?? "–"}% positive reviews (filter: ${f.minPositive}%+)`);
+  if (Number(gem.total_reviews) < f.minReviews)
+    reasons.push(`${num.format(gem.total_reviews)} reviews (filter: ${num.format(f.minReviews)}+)`);
+  if (f.genre && !(gem.genres || "").split(", ").some(g => g.toLowerCase() === f.genre.toLowerCase()))
+    reasons.push(`not in the ${f.genre} genre`);
+  const note = el("div", { class: "note" }, el("b", { text: "Not in the leaderboard: " }));
+  note.append(reasons.length ? reasons.join("; ") + "." : "it ranks below the top 200 shown.");
+  return note;
 }
 
 function renderTable(container, rows) {
@@ -558,7 +690,7 @@ async function boot() {
   }
   for (const id of ["f-genre", "f-discount", "f-positive", "f-reviews"])
     document.getElementById(id).addEventListener("change", loadGems);
-  document.getElementById("f-search").addEventListener("input", renderList);
+  document.getElementById("f-search").addEventListener("input", onSearchInput);
   let t;
   window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => state.history && renderDetail(), 150); });
   loadGems();

@@ -7,6 +7,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 
 import db
+import lookup
+from ingest import UpstreamError
 
 STATIC = Path(__file__).resolve().parent / "static"
 
@@ -75,3 +77,23 @@ def genres() -> list[dict]:
 def stores() -> list[dict]:
     with db.connect() as conn:
         return db.query(conn, "stores")
+
+
+@app.get("/search")
+def search(q: str = Query(..., min_length=2, max_length=100, description="Title, Steam app id or store URL"),
+           limit: int = Query(10, ge=1, le=25)) -> list[dict]:
+    """Tracked games first, then untracked Steam games that can be fetched live."""
+    with db.connect() as conn:
+        return lookup.search(conn, q, limit)
+
+
+@app.post("/gems/{steam_app_id}/refresh")
+def refresh(steam_app_id: int, force: bool = False) -> dict:
+    """Fetch live prices/reviews for one game (if stale), store them, and return its score."""
+    with db.connect() as conn:
+        try:
+            return lookup.lookup(conn, steam_app_id, force=force)
+        except lookup.GameNotFound as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except UpstreamError as exc:
+            raise HTTPException(status_code=502, detail="Store APIs are not responding, try again shortly") from exc

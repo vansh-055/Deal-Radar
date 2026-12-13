@@ -63,7 +63,9 @@ uvicorn api:app --reload                        # UI: http://localhost:8000  · 
 Useful `ingest` flags: `--max-pages N` (60 deals/page, default 5), `--limit N` (cap Steam enrichment per run), `--stores steam,gog,epic`, `--with-xbox`.
 Useful `top-gems` flags: `--min-discount` (75), `--min-positive` (70), `--min-reviews` (500), `--limit`, `--json`.
 
-Run `ingest` on a schedule (cron / GitHub Actions) and history accumulates: historical lows and price percentiles get sharper with every run.
+Run `ingest` on a schedule and history accumulates: historical lows and price percentiles get sharper with every run. The repo includes a GitHub Action that does this (see *Automatic refresh*).
+
+**Live demo:** https://deal-radar-55.vercel.app
 
 ## The score
 
@@ -154,7 +156,23 @@ Top gems per genre (`top_gems_by_genre`, ranks ≤ 2 shown):
 - **Store toggles:** click a store to show or hide its line. The setting carries over between games, so you can compare, say, Steam vs GOG across the list. Stores with no recorded price for the game are disabled.
 - **Table view** of the same data. Light and dark mode follow the OS. A `#app=<steam_app_id>` link opens a specific game.
 
-The chart only shows snapshots the ingester has taken. Run `ingest` on a schedule (for example every 6 hours) and the lines fill in over days and weeks.
+- **Search any game:** the search box filters the leaderboard and also searches every Steam game (by title, app id, or a pasted store link). Picking a game the leaderboard doesn't show fetches it live and explains why it isn't listed, e.g. *"68% positive reviews (filter: 70%+)"*. **Check live prices** re-fetches the open game.
+
+The chart only shows snapshots that have been taken, so the lines fill in over days and weeks of scheduled refreshes.
+
+## Live lookup vs. the leaderboard
+
+Ranking needs every candidate scored together, and Steam allows roughly one request per 1.5 s, so the **leaderboard is pre-collected** by the scheduled ingest. A **single game** is cheap to fetch on demand (2 CheapShark and 2 Steam calls, about 1–2 s), so search falls back to a live lookup ([lookup.py](lookup.py)):
+
+1. Fetch Steam metadata and its own live price, all-store prices and the all-time low from CheapShark, and the review counts.
+2. Store them through the same writers the ingester uses, then score through the same `buried_gem_scores` view: one pipeline, one formula.
+3. Reuse stored data younger than 6 hours. "Check live prices" forces a refresh but is ignored within 15 minutes, which protects the store APIs.
+
+Every game someone looks up is tracked from then on, so the catalog grows with use.
+
+## Automatic refresh
+
+[.github/workflows/ingest.yml](.github/workflows/ingest.yml) runs `init-db` and `ingest --with-xbox` every 6 hours against the production database (and on demand from the Actions tab → *Refresh deals* → *Run workflow*). It needs one repository secret, `DATABASE_URL`, set to the Neon connection string. Runs after the first are quick, since Steam metadata is cached for 7 days. GitHub pauses scheduled workflows after 60 days without repository activity; re-enable it from the Actions tab if that happens.
 
 ## API
 
@@ -164,6 +182,8 @@ The chart only shows snapshots the ingester has taken. Run `ingest` on a schedul
 | `GET /gems/{steam_app_id}/history` | Game info, all-time low, per-store price series, review series |
 | `GET /genres` | Genres with game counts |
 | `GET /stores` | Tracked stores |
+| `GET /search?q=` | Tracked games matching a title / app id / store URL, then untracked Steam games |
+| `POST /gems/{steam_app_id}/refresh?force=` | Live lookup: fetch, store and score one game |
 | `GET /` | Web frontend |
 | `GET /health` | DB connectivity |
 
