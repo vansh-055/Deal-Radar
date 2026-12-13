@@ -217,14 +217,15 @@ WHERE s.steam_app_id = %(steam_app_id)s;
 
 
 -- name: search_games
--- Tracked games by title (or exact app id). Prefix matches first, then most-reviewed.
--- Params: pattern (contains-match, LIKE-escaped), prefix (starts-with match), app_id (int or null), limit.
+-- Tracked games that a store search returned (app_ids) or whose title matches.
+-- Params: pattern (contains-match, LIKE-escaped), prefix (starts-with match), app_ids (int array), limit.
 SELECT g.steam_app_id, g.title, s.buried_gem_score, s.sale_price, s.discount_pct,
        s.best_store, s.positive_pct, s.total_reviews
 FROM games g
 LEFT JOIN buried_gem_scores s USING (steam_app_id)
-WHERE g.title ILIKE %(pattern)s OR g.steam_app_id = %(app_id)s::int
-ORDER BY (g.title ILIKE %(prefix)s) DESC, s.total_reviews DESC NULLS LAST, g.title
+WHERE g.title ILIKE %(pattern)s OR g.steam_app_id = ANY(%(app_ids)s::int[])
+ORDER BY (g.steam_app_id = ANY(%(app_ids)s::int[])) DESC, (g.title ILIKE %(prefix)s) DESC,
+         s.total_reviews DESC NULLS LAST, g.title
 LIMIT %(limit)s;
 
 

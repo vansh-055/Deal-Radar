@@ -15,7 +15,7 @@ import psycopg
 
 import db
 import ingest
-from ingest import CHEAPSHARK, STEAM_STORE_ID, DealGame, IngestConfig, RateLimitedClient, UpstreamError
+from ingest import CHEAPSHARK, STEAM_STORE, STEAM_STORE_ID, DealGame, IngestConfig, RateLimitedClient, UpstreamError
 
 FRESH_HOURS = 6           # reuse stored prices younger than this
 FORCE_MIN_MINUTES = 15    # "refresh now" is ignored if data is younger than this
@@ -46,33 +46,59 @@ def _clients() -> tuple[RateLimitedClient, RateLimitedClient]:
             RateLimitedClient("steam", min_interval=0.3, max_retries=1, backoff=1.5))
 
 
+_NOT_A_GAME = re.compile(
+    r"\b(soundtrack|ost|demo|playtest|dlc|season pass|song pack|art ?book|wallpapers?|expansion pass)\b", re.I)
+
+
+def _steam_search(q: str) -> list[tuple[int, str]]:
+    """Steam's own store search: relevance-ranked (popular games first). Drops obvious non-games."""
+    _, steam = _clients()
+    data = steam.get_json(f"{STEAM_STORE}/api/storesearch/", {"term": q, "l": "english", "cc": "US"})
+    return [(int(i["id"]), i.get("name", "")) for i in (data or {}).get("items", [])
+            if i.get("type") == "app" and not _NOT_A_GAME.search(i.get("name", ""))]
+
+
+def _cheapshark_search(q: str) -> list[tuple[int, str]]:
+    cs, _ = _clients()
+    found = cs.get_json(f"{CHEAPSHARK}/games", {"title": q, "limit": 15})
+    return [(int(g["steamAppID"]), g.get("external", "")) for g in found or []
+            if g.get("steamAppID") and str(g["steamAppID"]).isdigit()]
+
+
 def search(conn: psycopg.Connection, q: str, limit: int = 10) -> list[dict]:
-    """Tracked games matching q first, then untracked Steam games CheapShark knows about."""
+    """Games matching q in Steam's relevance order, flagged tracked/untracked.
+
+    Steam store search ranks well-known games first (CheapShark's title search does not),
+    CheapShark is the fallback if Steam is unavailable, and tracked games matching the
+    title that neither search returned are appended."""
     q = q.strip()[:100]
     app_id = parse_app_id(q)
-    rows = db.query(conn, "search_games", {
-        "pattern": _like_pattern(q), "prefix": _like_pattern(q)[1:], "app_id": app_id, "limit": limit})
-    results = [{**r, "tracked": True} for r in rows]
-    seen = {r["steam_app_id"] for r in results}
-
-    if app_id and app_id not in seen:
-        results.append({"steam_app_id": app_id, "title": f"Steam app {app_id}", "tracked": False})
-    elif not app_id and len(results) < limit:
-        cs, _ = _clients()
-        try:
-            found = cs.get_json(f"{CHEAPSHARK}/games", {"title": q, "limit": 15})
-        except UpstreamError:
-            found = []
-        for g in found or []:
-            sid = g.get("steamAppID")
-            if not sid or not str(sid).isdigit() or int(sid) in seen:
-                continue
-            seen.add(int(sid))
-            results.append({"steam_app_id": int(sid), "title": g.get("external"),
-                            "cheapest": g.get("cheapest"), "tracked": False})
-            if len(results) >= limit:
+    candidates: list[tuple[int, str]] = []
+    if app_id:
+        candidates = [(app_id, f"Steam app {app_id}")]
+    else:
+        for source in (_steam_search, _cheapshark_search):
+            try:
+                candidates = source(q)
+            except UpstreamError:
+                candidates = []
+            if candidates:
                 break
-    return results
+
+    ids = list(dict.fromkeys(c[0] for c in candidates))
+    rows = db.query(conn, "search_games", {
+        "pattern": _like_pattern(q), "prefix": _like_pattern(q)[1:], "app_ids": ids, "limit": limit * 2})
+    tracked = {r["steam_app_id"]: r for r in rows}
+
+    results, seen = [], set()
+    for sid, title in candidates:
+        if sid in seen:
+            continue
+        seen.add(sid)
+        row = tracked.get(sid)
+        results.append({**row, "tracked": True} if row else {"steam_app_id": sid, "title": title, "tracked": False})
+    results += [{**r, "tracked": True} for r in rows if r["steam_app_id"] not in seen]
+    return results[:limit]
 
 
 def _fetch_and_store(conn: psycopg.Connection, app_id: int) -> None:
