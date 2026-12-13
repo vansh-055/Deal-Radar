@@ -19,7 +19,7 @@ WITH params AS (
         0.35::float8              AS w_discount,      -- how deep is the cut
         0.30::float8              AS w_quality,       -- Wilson lower bound of % positive
         0.20::float8              AS w_popularity,    -- log-scaled review volume
-        0.15::float8              AS w_hist_low,      -- at / near all-time low
+        0.15::float8              AS w_hist_low,      -- closeness to all-time low (graded)
         0.60::float8              AS featured_mult,   -- penalty for games Steam is promoting
         1.96::float8              AS z,               -- 95% confidence for Wilson
         1000000::float8           AS popularity_cap,  -- reviews at which popularity maxes out
@@ -126,7 +126,11 @@ components AS (
         ELSE 0 END                                                    AS quality_component,
         -- Popularity: more reviews = more proven. Log scale so 1M doesn't dwarf 50k.
         LEAST(LN(1 + n_reviews) / LN(1 + p.popularity_cap), 1.0)     AS popularity_component,
-        (sale_price <= historical_min * p.hist_low_slack)            AS at_historical_low
+        (sale_price <= historical_min * p.hist_low_slack)            AS at_historical_low,
+        -- Closeness to the all-time low: 1 at/below the low, sliding to 0 at 2x the low.
+        CASE WHEN historical_min > 0 AND sale_price > 0 THEN
+            GREATEST(0, LEAST(1, (historical_min / sale_price - 0.5) / 0.5))::float8
+        ELSE 0 END                                                    AS hist_low_component
     FROM base
     CROSS JOIN params p
 )
@@ -158,8 +162,9 @@ SELECT
           p.w_discount   * c.discount_component
         + p.w_quality    * c.quality_component
         + p.w_popularity * c.popularity_component
-        + p.w_hist_low   * CASE WHEN c.at_historical_low THEN 1 ELSE 0 END
-    ) * CASE WHEN c.is_featured THEN p.featured_mult ELSE 1 END)::numeric, 2) AS buried_gem_score
+        + p.w_hist_low   * GREATEST(c.hist_low_component, CASE WHEN c.at_historical_low THEN 1 ELSE 0 END)
+    ) * CASE WHEN c.is_featured THEN p.featured_mult ELSE 1 END)::numeric, 2) AS buried_gem_score,
+    ROUND(c.hist_low_component::numeric, 3)                   AS hist_low_closeness
 FROM components c
 CROSS JOIN params p;
 

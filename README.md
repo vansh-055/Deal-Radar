@@ -76,7 +76,7 @@ All four signals are normalized to [0, 1] inside the `buried_gem_scores` view ([
 | 0.35 | **Discount depth** | `discount_pct / 100` of the cheapest current store |
 | 0.30 | **Quality** | Wilson score lower bound (95%) of positive / total reviews, so 9/10 ranks below 950/1000 |
 | 0.20 | **Popularity** | `ln(1 + reviews) / ln(1 + 1M)`, capped at 1. More reviews means more proven; the log scale stops 1M-review games from dwarfing 50k |
-| 0.15 | **Historical low** | `sale_price <= historical_min * 1.05`, where `historical_min = LEAST(our MIN() OVER, CheapShark all-time low)` |
+| 0.15 | **Historical low** | Graded: `(historical_min / sale_price - 0.5) / 0.5`, clamped to 0..1 (full at the low, zero at 2× the low; within 5% counts as full), where `historical_min = LEAST(our MIN() OVER, CheapShark all-time low)` |
 | ×0.6 | **Featured penalty** | If Steam promoted the game (front page, Specials, Top Sellers, Daily Deal…) in the last 14 days, it is **ranked lower, not removed** |
 
 Example from a real run: ASTRONEER (90% off, 91% positive, 54k reviews) would score about 89 but scores **53.7** because it was in Steam's Specials row, so un-promoted deals outrank it.
