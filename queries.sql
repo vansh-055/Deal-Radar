@@ -16,12 +16,13 @@
 CREATE OR REPLACE VIEW buried_gem_scores AS
 WITH params AS (
     SELECT
-        0.35::float8              AS w_discount,      -- how deep is the cut
-        0.30::float8              AS w_quality,       -- Wilson lower bound of % positive
-        0.20::float8              AS w_popularity,    -- log-scaled review volume
+        0.30::float8              AS w_discount,      -- how deep is the cut
+        0.25::float8              AS w_quality,       -- Wilson lower bound of % positive
+        0.30::float8              AS w_popularity,    -- log-scaled review volume
         0.15::float8              AS w_hist_low,      -- closeness to all-time low (graded)
         0.60::float8              AS featured_mult,   -- penalty for games Steam is promoting
         1.96::float8              AS z,               -- 95% confidence for Wilson
+        100::float8               AS popularity_floor, -- reviews at which popularity starts counting
         1000000::float8           AS popularity_cap,  -- reviews at which popularity maxes out
         1.05::numeric             AS hist_low_slack,  -- "within 5% of historical low"
         INTERVAL '48 hours'       AS price_freshness, -- ignore offers not seen recently
@@ -125,7 +126,9 @@ components AS (
             ) / (1 + p.z * p.z / n_reviews)
         ELSE 0 END                                                    AS quality_component,
         -- Popularity: more reviews = more proven. Log scale so 1M doesn't dwarf 50k.
-        LEAST(LN(1 + n_reviews) / LN(1 + p.popularity_cap), 1.0)     AS popularity_component,
+        -- Starts at 100 reviews so tiny games don't collect half the points for free.
+        GREATEST(0, LEAST(1, LN(GREATEST(n_reviews, 1) / p.popularity_floor)
+                           / LN(p.popularity_cap / p.popularity_floor))) AS popularity_component,
         (sale_price <= historical_min * p.hist_low_slack)            AS at_historical_low,
         -- Closeness to the all-time low: 1 at/below the low, sliding to 0 at 2x the low.
         CASE WHEN historical_min > 0 AND sale_price > 0 THEN

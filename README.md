@@ -60,7 +60,7 @@ python main.py history 239140                   # per-store price history for on
 uvicorn api:app --reload                        # UI: http://localhost:8000  ·  API docs: /docs
 ```
 
-Useful `ingest` flags: `--max-pages N` (60 deals/page, default 5), `--limit N` (cap Steam enrichment per run), `--stores steam,gog,epic`, `--with-xbox`.
+Useful `ingest` flags: `--max-pages N` (pages of 60 deals read per store, default 20), `--limit N` (cap Steam enrichment per run), `--stores steam,gog,epic`, `--with-xbox`.
 Useful `top-gems` flags: `--min-discount` (75), `--min-positive` (70), `--min-reviews` (500), `--limit`, `--json`.
 
 Run `ingest` on a schedule and history accumulates: historical lows and price percentiles get sharper with every run. The repo includes a GitHub Action that does this (see *Automatic refresh*).
@@ -73,9 +73,9 @@ All four signals are normalized to [0, 1] inside the `buried_gem_scores` view ([
 
 | Weight | Signal | Computation |
 |---|---|---|
-| 0.35 | **Discount depth** | `discount_pct / 100` of the cheapest current store |
-| 0.30 | **Quality** | Wilson score lower bound (95%) of positive / total reviews, so 9/10 ranks below 950/1000 |
-| 0.20 | **Popularity** | `ln(1 + reviews) / ln(1 + 1M)`, capped at 1. More reviews means more proven; the log scale stops 1M-review games from dwarfing 50k |
+| 0.30 | **Discount depth** | `discount_pct / 100` of the cheapest current store |
+| 0.25 | **Quality** | Wilson score lower bound (95%) of positive / total reviews, so 9/10 ranks below 950/1000 |
+| 0.30 | **Popularity** | `ln(reviews / 100) / ln(1M / 100)`, clamped to 0..1 (zero at 100 reviews, full at 1M). More reviews means more proven; the log scale stops 1M-review games from dwarfing 50k |
 | 0.15 | **Historical low** | Graded: `(historical_min / sale_price - 0.5) / 0.5`, clamped to 0..1 (full at the low, zero at 2× the low; within 5% counts as full), where `historical_min = LEAST(our MIN() OVER, CheapShark all-time low)` |
 | ×0.6 | **Featured penalty** | If Steam promoted the game (front page, Specials, Top Sellers, Daily Deal…) in the last 14 days, it is **ranked lower, not removed** |
 

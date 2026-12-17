@@ -162,7 +162,7 @@ class IngestConfig:
     store_ids: list[int] = field(default_factory=lambda: [1, 7, 25])
     upper_price: float = 60
     page_size: int = 60
-    max_pages: int = 20
+    max_pages: int = 20                 # per store
     enrich_limit: int | None = None     # max games to hit Steam for, per run
     metadata_stale_days: int = 7
     review_ttl_hours: int = 24
@@ -174,12 +174,22 @@ class IngestConfig:
 
 # --------------------------------------------------------------------------- extract
 def fetch_deals(cs: RateLimitedClient, cfg: IngestConfig) -> dict[int, DealGame]:
-    """Paginate CheapShark deal lists; keep games that have a Steam app id."""
+    """Paginate each store's CheapShark deal list; keep games that have a Steam app id.
+
+    Stores are read separately so a big one can't crowd the others out of the page budget."""
     games: dict[int, DealGame] = {}
+    for store_id in cfg.store_ids:
+        _fetch_store_deals(cs, cfg, store_id, games)
+    return games
+
+
+def _fetch_store_deals(cs: RateLimitedClient, cfg: IngestConfig, store_id: int,
+                       games: dict[int, DealGame]) -> None:
+    """Merge one store's deals into `games`."""
     total_pages = None
     for page in range(cfg.max_pages):
         params = {
-            "storeID": ",".join(map(str, cfg.store_ids)),
+            "storeID": store_id,
             "upperPrice": cfg.upper_price,
             "pageSize": cfg.page_size,
             "pageNumber": page,
@@ -189,7 +199,7 @@ def fetch_deals(cs: RateLimitedClient, cfg: IngestConfig) -> dict[int, DealGame]
         deals = resp.json()
         if total_pages is None:
             total_pages = int(resp.headers.get("X-Total-Page-Count", cfg.max_pages))
-            log.info("CheapShark reports %d pages of deals; fetching up to %d", total_pages, cfg.max_pages)
+            log.info("store %d: %d pages of deals; fetching up to %d", store_id, total_pages, cfg.max_pages)
         if not deals:
             break
         for d in deals:
@@ -197,7 +207,6 @@ def fetch_deals(cs: RateLimitedClient, cfg: IngestConfig) -> dict[int, DealGame]
             if not app_id or not str(app_id).isdigit():
                 continue  # no Steam identity -> cannot enrich, skip
             app_id = int(app_id)
-            store_id = int(d["storeID"])
             g = games.get(app_id)
             if g is None:
                 g = games[app_id] = DealGame(
@@ -214,10 +223,9 @@ def fetch_deals(cs: RateLimitedClient, cfg: IngestConfig) -> dict[int, DealGame]
             sale, normal = to_decimal(d.get("salePrice")), to_decimal(d.get("normalPrice"))
             if sale is not None and normal is not None:
                 g.listed_prices[store_id] = (sale, normal)
-        log.info("page %d: %d deals, %d unique Steam games so far", page, len(deals), len(games))
+        log.info("store %d page %d: %d deals, %d unique Steam games so far", store_id, page, len(deals), len(games))
         if page + 1 >= total_pages:
             break
-    return games
 
 
 def fetch_store_prices(cs: RateLimitedClient, games: dict[int, DealGame], cfg: IngestConfig):
